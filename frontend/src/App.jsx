@@ -15,6 +15,7 @@ import MatchMasterDashboardPage from './pages/MatchMasterDashboardPage.jsx';
 import ScoreMasterDashboardPage from './pages/ScoreMasterDashboardPage.jsx';
 import SuperAdminDashboardPage from './pages/SuperAdminDashboardPage.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
+import KeepAlivePage from './pages/KeepAlivePage.jsx';
 
 function NotFound() {
   return (
@@ -122,6 +123,10 @@ export default function App() {
               </ProtectedRoute>
             }
           />
+
+          {/* Server Keep-Alive (3-Hour Auto Ping) */}
+          <Route path="/keep-alive" element={<KeepAlivePage />} />
+          <Route path="/status" element={<KeepAlivePage />} />
 
           {/* Fallback 404 Route */}
           <Route path="*" element={<NotFound />} />

@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import api from '../services/api.js';
 import { useAuth } from '../contexts/AuthContext.jsx';
 import CinematicHero3D from '../components/CinematicHero3D.jsx';
 
 export default function TournamentHub() {
   const { user, isAuthenticated } = useAuth();
+  const location = useLocation();
   const [tournaments, setTournaments] = useState([]);
   const [selectedGame, setSelectedGame] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
@@ -16,6 +17,22 @@ export default function TournamentHub() {
   useEffect(() => {
     loadTournaments();
   }, []);
+
+  // Scroll to tournaments section when navigating to /tournaments or #tournaments-grid
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    const gameParam = params.get('game');
+    if (gameParam && ['bgmi', 'freefire', 'clashofclans'].includes(gameParam)) {
+      setSelectedGame(gameParam);
+    }
+
+    if (location.pathname === '/tournaments' || location.hash === '#tournaments-grid') {
+      const timer = setTimeout(() => {
+        document.getElementById('tournaments-grid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 80);
+      return () => clearTimeout(timer);
+    }
+  }, [location.pathname, location.hash, location.search]);
 
   const loadTournaments = async () => {
     setLoading(true);
@@ -166,7 +183,7 @@ export default function TournamentHub() {
           </div>
 
           {/* TOURNAMENTS SECTION */}
-          <div id="tournaments-grid" className="flex flex-col gap-space-lg pt-space-md">
+          <div id="tournaments-grid" className="scroll-mt-24 flex flex-col gap-space-lg pt-space-md">
 
             {/* Section Header, Search & Filters */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-space-md border-b border-outline-variant/20 pb-4">

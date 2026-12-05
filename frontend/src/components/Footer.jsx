@@ -74,15 +74,15 @@ export default function Footer() {
             </p>
           </div>
 
-          {/* Col 5: Platform Authority & Staff */}
+          {/* Col 5: Platform Authority & Tools */}
           <div className="flex flex-col gap-space-sm">
             <span className="font-label-badge text-label-badge text-on-surface uppercase tracking-wider font-bold">
-              Staff Portal
+              Platform &amp; Tools
             </span>
             <ul className="flex flex-col gap-2 text-body-sm">
               <li>
                 <Link to="/login" className="hover:text-primary transition-colors">
-                  Staff Authentication Node
+                  Sign In / Register
                 </Link>
               </li>
               <li>
@@ -97,7 +97,13 @@ export default function Footer() {
               </li>
               <li>
                 <Link to="/admin" className="hover:text-primary transition-colors">
-                  Super Admin Root
+                  Super Admin Panel
+                </Link>
+              </li>
+              <li>
+                <Link to="/keep-alive" className="hover:text-primary transition-colors flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                  <span>Server Keep-Alive (3h)</span>
                 </Link>
               </li>
             </ul>

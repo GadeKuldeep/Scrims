@@ -148,12 +148,16 @@ export default function Navbar() {
         <nav className="hidden xl:flex items-center gap-space-md shrink-0">
           <Link
             to="/"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
             className={`font-body-sm text-body-sm uppercase tracking-wider transition-colors ${location.pathname === '/' ? 'text-primary font-bold' : 'text-on-surface-variant hover:text-on-surface'}`}
           >
             Home
           </Link>
           <Link
             to="/tournaments"
+            onClick={() => {
+              document.getElementById('tournaments-grid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
             className={`font-body-sm text-body-sm uppercase tracking-wider transition-colors ${location.pathname === '/tournaments' ? 'text-primary font-bold' : 'text-on-surface-variant hover:text-on-surface'}`}
           >
             Tournaments
@@ -394,14 +398,22 @@ export default function Navbar() {
         <div className="xl:hidden bg-surface-container-lowest border-b border-outline-variant/30 px-margin-mobile py-space-md flex flex-col gap-space-sm">
           <Link
             to="/"
-            onClick={() => setMobileMenuOpen(false)}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             className="px-3 py-2 rounded-lg hover:bg-surface-container text-on-surface font-headline-sm text-headline-sm uppercase"
           >
             Home
           </Link>
           <Link
             to="/tournaments"
-            onClick={() => setMobileMenuOpen(false)}
+            onClick={() => {
+              setMobileMenuOpen(false);
+              setTimeout(() => {
+                document.getElementById('tournaments-grid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              }, 80);
+            }}
             className="px-3 py-2 rounded-lg hover:bg-surface-container text-on-surface font-headline-sm text-headline-sm uppercase"
           >
             Tournaments

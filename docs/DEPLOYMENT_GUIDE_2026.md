@@ -75,11 +75,15 @@ Render will host the Express API and the persistent Socket.IO WebSocket server w
    | :--- | :--- | :--- |
    | `NODE_ENV` | `production` | Enables production optimizations |
    | `PORT` | `10000` | Port automatically assigned by Render |
-   | `JWT_SECRET` | `scrims_super_secure_jwt_secret_esports_2026_xyz` | Random 32+ character secret string |
+   | `JWT_SECRET` | `<generate-64-char-secret>` | Random 32+ character secret string |
    | `JWT_EXPIRES_IN` | `7d` | Token expiry duration |
-   | `FRONTEND_URL` | `*` *(or your Vercel URL once deployed)* | Allowed CORS origin |
+   | `FRONTEND_URL` | `https://your-scrims.vercel.app` | Strict Vercel CORS origin (never `*`) |
+   | `SUPER_ADMIN_NAME` | `Kuldeep Gade` | Root administrator display name |
+   | `SUPER_ADMIN_EMAIL` | `gadekuldeep26@gmail.com` | Root administrator login email |
+   | `SUPER_ADMIN_PASSWORD` | `<your-strong-password>` | Root administrator login password |
+   | `SUPER_ADMIN_MOBILE` | `+919309381367` | Root administrator WhatsApp contact |
    | `SUPABASE_URL` | *(Optional)* `https://your-proj.supabase.co` | Cloud PostgreSQL URL |
-   | `SUPABASE_SERVICE_ROLE_KEY` | *(Optional)* `sb_secret_...` | Supabase Service Role Key |
+   | `SUPABASE_SERVICE_ROLE_KEY` | *(Optional)* `<service-role-key>` | Supabase Service Role Key (backend only) |
 
 6. Click **Deploy Web Service**.
 7. Once deployed, note down your Render Web Service URL:
