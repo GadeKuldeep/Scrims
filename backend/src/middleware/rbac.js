@@ -13,7 +13,7 @@ export function requireRole(allowedRoles) {
     if (!allowedRoles.includes(req.user.role)) {
       return res.status(403).json({
         success: false,
-        error: `Access denied. Authorized roles: [${allowedRoles.join(', ')}]. Your role: ${req.user.role}`
+        error: 'Access denied.'
       });
     }
 
@@ -36,7 +36,7 @@ export async function requireAssignedMatchMaster(req, res, next) {
     }
 
     if (req.user.role !== ROLES.MATCH_MASTER) {
-      return res.status(403).json({ success: false, error: 'Match Master privileges required.' });
+      return res.status(403).json({ success: false, error: 'Access denied.' });
     }
 
     const tournament = await db.tournaments.findById(tournamentId);
@@ -47,7 +47,7 @@ export async function requireAssignedMatchMaster(req, res, next) {
     if (tournament.assigned_match_master_id !== req.user.id) {
       return res.status(403).json({
         success: false,
-        error: 'Forbidden: You are not the assigned Match Master for this tournament.'
+        error: 'Access denied.'
       });
     }
 
@@ -73,7 +73,7 @@ export async function requireAssignedScoreMaster(req, res, next) {
     }
 
     if (req.user.role !== ROLES.SCORE_MASTER) {
-      return res.status(403).json({ success: false, error: 'Score Master privileges required.' });
+      return res.status(403).json({ success: false, error: 'Access denied.' });
     }
 
     const tournament = await db.tournaments.findById(tournamentId);
@@ -84,7 +84,7 @@ export async function requireAssignedScoreMaster(req, res, next) {
     if (tournament.assigned_score_master_id !== req.user.id) {
       return res.status(403).json({
         success: false,
-        error: 'Forbidden: You are not the assigned Score Master for this tournament.'
+        error: 'Access denied.'
       });
     }
 

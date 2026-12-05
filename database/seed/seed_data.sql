@@ -49,8 +49,7 @@ ON CONFLICT (id) DO UPDATE SET
     max_slots = EXCLUDED.max_slots,
     expected_gross_entry = EXCLUDED.expected_gross_entry;
 
--- 2. Seed Super Admin (Kuldeep Gade)
--- Password for Super Admin is: Password@123 (hashed with bcrypt 10 rounds: $2a$10$wJjLqHqE2XU6R2eN1C6b.e52Qo8vMlhL4c4tB7yI1l/mS5E0w1k.S)
+-- 2. Seed Super Admin Profile
 INSERT INTO profiles (id, username, full_name, email, mobile_number, avatar_url, in_game_id, role, staff_code)
 VALUES 
 (

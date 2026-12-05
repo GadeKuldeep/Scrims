@@ -84,7 +84,36 @@ export const teamController = {
       }
 
       const members = await db.teamMembers.findByTeamId(team.id);
-      res.json({ success: true, team: { ...team, members } });
+      const safeMembers = members.map(m => ({
+        id: m.id,
+        username: m.username,
+        role: m.role,
+        in_game_id: m.in_game_id,
+        avatar_url: m.avatar_url
+      }));
+      res.json({ success: true, team: { id: team.id, name: team.name, tag: team.tag, logo_url: team.logo_url, bio: team.bio, members: safeMembers } });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  getMyInvitations: async (req, res, next) => {
+    try {
+      const invites = await db.teamInvitations.findByUserId(req.user.id);
+      const enriched = await Promise.all(
+        invites
+          .filter(i => i.status === 'PENDING')
+          .map(async (inv) => {
+            const team = await db.teams.findById(inv.team_id);
+            const inviter = await db.profiles.findById(inv.invited_by_id);
+            return {
+              ...inv,
+              team: team ? { id: team.id, name: team.name, tag: team.tag, logo_url: team.logo_url } : null,
+              invited_by_username: inviter?.username || 'Captain'
+            };
+          })
+      );
+      res.json({ success: true, invitations: enriched });
     } catch (err) {
       next(err);
     }
@@ -101,7 +130,7 @@ export const teamController = {
       }
 
       if (team.leader_id !== req.user.id && req.user.role !== ROLES.SUPER_ADMIN) {
-        return res.status(403).json({ success: false, error: 'Only team leader can invite members.' });
+        return res.status(403).json({ success: false, error: 'Access denied.' });
       }
 
       let targetUser = await db.profiles.findByEmail(username_or_email);
@@ -179,7 +208,7 @@ export const teamController = {
       if (!team) return res.status(404).json({ success: false, error: 'Team not found.' });
 
       if (team.leader_id !== req.user.id && req.user.role !== ROLES.SUPER_ADMIN) {
-        return res.status(403).json({ success: false, error: 'Only team leader can remove members.' });
+        return res.status(403).json({ success: false, error: 'Access denied.' });
       }
 
       if (userId === team.leader_id) {

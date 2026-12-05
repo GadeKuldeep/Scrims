@@ -18,15 +18,19 @@ export const tournamentController = {
         const mm = t.assigned_match_master_id ? await db.profiles.findById(t.assigned_match_master_id) : null;
         const sm = t.assigned_score_master_id ? await db.profiles.findById(t.assigned_score_master_id) : null;
 
+        const prizePool = 12000;
+        const { room_id, room_password, ...publicFields } = t;
+
         return {
-          ...t,
+          ...publicFields,
           stats: {
             totalSlots: t.max_participants,
             bookedSlots: bookedCount,
             heldSlots: heldCount,
             availableSlots: availableCount,
-            fillPercentage: Math.round((bookedCount / t.max_participants) * 100),
-            prizePool: 12000,
+            fillPercentage: t.max_participants > 0 ? Math.round((bookedCount / t.max_participants) * 100) : 0,
+            expectedGrossEntry: Number(t.entry_fee || 0) * Number(t.max_participants || 0),
+            prizePool,
             prizes: [
               { position: 1, label: '1st Place', amount: 5000 },
               { position: 2, label: '2nd Place', amount: 3000 },
@@ -35,7 +39,7 @@ export const tournamentController = {
               { position: 5, label: '5th Place', amount: 1000 }
             ]
           },
-          matchMaster: mm ? { id: mm.id, username: mm.username, full_name: mm.full_name, staff_code: mm.staff_code, mobile_number: mm.mobile_number } : null,
+          matchMaster: mm ? { id: mm.id, username: mm.username, full_name: mm.full_name, staff_code: mm.staff_code } : null,
           scoreMaster: sm ? { id: sm.id, username: sm.username, full_name: sm.full_name, staff_code: sm.staff_code } : null
         };
       }));
@@ -64,20 +68,35 @@ export const tournamentController = {
       const heldCount = slots.filter(s => s.status === 'HELD').length;
       const availableCount = slots.filter(s => s.status === 'AVAILABLE').length;
 
+      // Sanitize slots & participants to avoid leaking internal user IDs or booking IDs publicly
+      const sanitizedSlots = slots.map(s => ({
+        id: s.id,
+        slot_number: s.slot_number,
+        status: s.status,
+        team_name: s.team_name || null,
+        held_until: s.held_until || null,
+        is_held_by_me: Boolean(req.user && s.held_by_user_id === req.user.id)
+      }));
+
+      const sanitizedParticipants = participants.map(p => ({
+        slot_number: p.slot_number,
+        team_name: p.team_name
+      }));
+
+      const { room_id, room_password, ...safeTournament } = tournament;
+
       res.json({
         success: true,
         tournament: {
-          ...tournament,
-          // Hide room credentials from general details
-          room_id: undefined,
-          room_password: undefined,
+          ...safeTournament,
           isRoomUnlocked: tournament.is_room_unlocked,
           stats: {
             totalSlots: tournament.max_participants,
             bookedSlots: bookedCount,
             heldSlots: heldCount,
             availableSlots: availableCount,
-            fillPercentage: Math.round((bookedCount / tournament.max_participants) * 100),
+            fillPercentage: tournament.max_participants > 0 ? Math.round((bookedCount / tournament.max_participants) * 100) : 0,
+            expectedGrossEntry: Number(tournament.entry_fee || 0) * Number(tournament.max_participants || 0),
             prizePool: 12000,
             prizes: [
               { position: 1, label: '1st Place', amount: 5000 },
@@ -87,11 +106,11 @@ export const tournamentController = {
               { position: 5, label: '5th Place', amount: 1000 }
             ]
           },
-          matchMaster: mm ? { id: mm.id, username: mm.username, full_name: mm.full_name, staff_code: mm.staff_code, mobile_number: mm.mobile_number } : null,
+          matchMaster: mm ? { id: mm.id, username: mm.username, full_name: mm.full_name, staff_code: mm.staff_code } : null,
           scoreMaster: sm ? { id: sm.id, username: sm.username, full_name: sm.full_name, staff_code: sm.staff_code } : null,
           matches,
-          slots,
-          participants
+          slots: sanitizedSlots,
+          participants: sanitizedParticipants
         }
       });
     } catch (err) {
@@ -183,11 +202,28 @@ export const tournamentController = {
 
   updateTournament: async (req, res, next) => {
     try {
-      const updates = req.body;
-      const updated = await db.tournaments.update(req.params.id, updates);
-      if (!updated) {
+      const existing = await db.tournaments.findById(req.params.id);
+      if (!existing) {
         return res.status(404).json({ success: false, error: 'Tournament not found.' });
       }
+
+      // Match Master can only update room credentials for their assigned tournament
+      if (req.user.role === ROLES.MATCH_MASTER && existing.assigned_match_master_id !== req.user.id) {
+        return res.status(403).json({ success: false, error: 'Access denied.' });
+      }
+
+      const allowedKeys = req.user.role === ROLES.SUPER_ADMIN
+        ? ['title', 'description', 'entry_fee', 'status', 'room_id', 'room_password', 'is_room_unlocked', 'rules', 'start_time_ist', 'end_time_ist']
+        : ['room_id', 'room_password', 'is_room_unlocked'];
+
+      const updates = {};
+      for (const key of allowedKeys) {
+        if (req.body[key] !== undefined) {
+          updates[key] = req.body[key];
+        }
+      }
+
+      const updated = await db.tournaments.update(req.params.id, updates);
 
       await db.auditLogs.create({
         actor_id: req.user.id,
@@ -195,10 +231,11 @@ export const tournamentController = {
         action: 'TOURNAMENT_UPDATED',
         target_type: 'TOURNAMENT',
         target_id: req.params.id,
-        metadata: updates
+        metadata: { updated_fields: Object.keys(updates) }
       });
 
-      res.json({ success: true, message: 'Tournament updated successfully.', tournament: updated });
+      const { room_id, room_password, ...safeUpdated } = updated;
+      res.json({ success: true, message: 'Tournament updated successfully.', tournament: safeUpdated });
     } catch (err) {
       next(err);
     }
@@ -207,7 +244,15 @@ export const tournamentController = {
   getSlots: async (req, res, next) => {
     try {
       const slots = await db.slots.findByTournamentId(req.params.id);
-      res.json({ success: true, slots });
+      const sanitizedSlots = slots.map(s => ({
+        id: s.id,
+        slot_number: s.slot_number,
+        status: s.status,
+        team_name: s.team_name || null,
+        held_until: s.held_until || null,
+        is_held_by_me: Boolean(req.user && s.held_by_user_id === req.user.id)
+      }));
+      res.json({ success: true, slots: sanitizedSlots });
     } catch (err) {
       next(err);
     }
@@ -231,11 +276,11 @@ export const tournamentController = {
       if (!isSuperAdmin && !isAssignedMM && !isAssignedSM && !isConfirmedParticipant) {
         return res.status(403).json({
           success: false,
-          error: 'Access denied: Only confirmed participants and assigned staff may access the tournament room.'
+          error: 'Access denied.'
         });
       }
 
-      // Check room lock state (unlocked only when full capacity reached)
+      // Check room lock state (unlocked only when full capacity reached or manually unlocked)
       if (!tournament.is_room_unlocked && !isSuperAdmin && !isAssignedMM) {
         return res.status(403).json({
           success: false,
@@ -247,9 +292,11 @@ export const tournamentController = {
       res.json({
         success: true,
         isRoomUnlocked: tournament.is_room_unlocked,
-        room_id: tournament.room_id || '8849 2011',
-        room_password: tournament.room_password || 'SCRIMS-TITAN-99',
-        instructions: 'Enter BGMI Custom Room using Room ID & Password at least 10 minutes prior to drop time.'
+        room_id: tournament.room_id || null,
+        room_password: tournament.room_password || null,
+        instructions: tournament.room_id
+          ? 'Enter Custom Room using Room ID & Password at least 10 minutes prior to drop time.'
+          : 'Room credentials will be posted here by the Match Master / Super Admin shortly before start time.'
       });
     } catch (err) {
       next(err);

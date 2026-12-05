@@ -8,9 +8,13 @@ export let supabase = null;
 if (ENV.SUPABASE_URL && ENV.SUPABASE_SERVICE_ROLE_KEY) {
   try {
     supabase = createClient(ENV.SUPABASE_URL, ENV.SUPABASE_SERVICE_ROLE_KEY);
-    console.log('[Supabase] Initialized cloud client with service role authority.');
+    if (ENV.NODE_ENV !== 'production') {
+      console.log('[Database] Supabase cloud client connected.');
+    }
   } catch (err) {
-    console.warn('[Supabase] Failed to initialize client, fallback active:', err.message);
+    if (ENV.NODE_ENV !== 'production') {
+      console.warn('[Database] Supabase initialization failed, memory store active:', err.message);
+    }
   }
 }
 
@@ -19,26 +23,30 @@ if (ENV.SUPABASE_URL && ENV.SUPABASE_SERVICE_ROLE_KEY) {
 // Guarantees zero-config instant startup and reliable test execution
 // -------------------------------------------------------------
 
-const defaultPasswordHash = bcrypt.hashSync('Password@123', 10);
+// Default Seed State — Super Admin seeded strictly from environment variables
+const initialProfiles = [];
+if (ENV.SUPER_ADMIN_EMAIL && ENV.SUPER_ADMIN_PASSWORD) {
+  initialProfiles.push({
+    id: 'a0000000-0000-0000-0000-000000000001',
+    username: 'kuldeep_gade',
+    full_name: ENV.SUPER_ADMIN_NAME || 'Super Admin',
+    email: ENV.SUPER_ADMIN_EMAIL.toLowerCase(),
+    password_hash: bcrypt.hashSync(ENV.SUPER_ADMIN_PASSWORD, 10),
+    mobile_number: ENV.SUPER_ADMIN_MOBILE || '',
+    avatar_url: 'https://images.unsplash.com/photo-1566492031773-4f4e44671857?w=150',
+    in_game_id: 'SUPERADMIN_01',
+    role: ROLES.SUPER_ADMIN,
+    staff_code: 'ROOT-001',
+    created_at: new Date('2026-01-01').toISOString(),
+    updated_at: new Date('2026-01-01').toISOString()
+  });
+}
 
-// Default Seed State — Single Super Admin only (Kuldeep Gade)
 const memoryStore = {
-  profiles: [
-    {
-      id: 'a0000000-0000-0000-0000-000000000001',
-      username: 'kuldeep_gade',
-      full_name: 'Kuldeep Gade',
-      email: 'gadekuldeep26@gmail.com',
-      password_hash: defaultPasswordHash,
-      mobile_number: '+919309381367',
-      avatar_url: 'https://images.unsplash.com/photo-1566492031773-4f4e44671857?w=150',
-      in_game_id: 'SUPERADMIN_01',
-      role: ROLES.SUPER_ADMIN,
-      staff_code: 'ROOT-001',
-      created_at: new Date('2026-01-01').toISOString(),
-      updated_at: new Date('2026-01-01').toISOString()
-    }
-  ],
+  profiles: initialProfiles,
+  platformState: {
+    registrationFrozen: false
+  },
 
   games: Object.values(GAME_CONFIGS),
   teams: [],
@@ -189,6 +197,19 @@ export const db = {
         updated_at: new Date().toISOString()
       };
       return memoryStore.tournaments[idx];
+    },
+    delete: async (id) => {
+      const idx = memoryStore.tournaments.findIndex(t => t.id === id);
+      if (idx === -1) return false;
+      memoryStore.tournaments.splice(idx, 1);
+      memoryStore.slots = memoryStore.slots.filter(s => s.tournament_id !== id);
+      memoryStore.matches = memoryStore.matches.filter(m => m.tournament_id !== id);
+      memoryStore.bookings = memoryStore.bookings.filter(b => b.tournament_id !== id);
+      memoryStore.tournamentParticipants = memoryStore.tournamentParticipants.filter(p => p.tournament_id !== id);
+      memoryStore.chatMessages = memoryStore.chatMessages.filter(c => c.tournament_id !== id);
+      memoryStore.mapScores = memoryStore.mapScores.filter(s => s.tournament_id !== id);
+      memoryStore.scoreHistory = memoryStore.scoreHistory.filter(h => h.tournament_id !== id);
+      return true;
     }
   },
 
@@ -350,12 +371,13 @@ export const db = {
 
       return { slot, holdExpiresAt };
     },
-    confirmSlot: async (tournamentId, slotNumber, bookingId) => {
+    confirmSlot: async (tournamentId, slotNumber, bookingId, teamName = null) => {
       const slot = memoryStore.slots.find(s => s.tournament_id === tournamentId && s.slot_number === slotNumber);
       if (!slot) throw new Error('Slot not found');
       slot.status = SLOT_STATUS.BOOKED;
       slot.held_until = null;
       slot.booking_id = bookingId;
+      if (teamName) slot.team_name = teamName;
       slot.updated_at = new Date().toISOString();
       return slot;
     },
@@ -491,7 +513,6 @@ export const db = {
         if (confirmedCount >= tournament.max_participants) {
           tournament.is_room_unlocked = true;
           tournament.status = TOURNAMENT_STATUS.FULL;
-          console.log(`[Tournament] ${tournament.id} reached FULL capacity (${confirmedCount}/${tournament.max_participants}). Room unlocked!`);
         }
       }
 
@@ -655,6 +676,15 @@ export const db = {
       };
       memoryStore.auditLogs.unshift(log);
       return log;
+    }
+  },
+
+  // Platform Global State
+  platformState: {
+    isRegistrationFrozen: () => memoryStore.platformState.registrationFrozen,
+    setRegistrationFrozen: (frozen) => {
+      memoryStore.platformState.registrationFrozen = Boolean(frozen);
+      return memoryStore.platformState.registrationFrozen;
     }
   },
 

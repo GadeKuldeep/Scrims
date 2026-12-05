@@ -94,7 +94,7 @@ The platform is seeded with a single Super Admin account:
 * **Name:** `Kuldeep Gade`
 * **Email:** `gadekuldeep26@gmail.com`
 * **Mobile Number:** `919309381367` (or `+919309381367`)
-* **Default Password:** `Password@123`
+* **Password:** Configured via `SUPER_ADMIN_PASSWORD` in `.env`
 * **Role:** `SUPER_ADMIN`
 
 *(All mock tournaments, fake teams, and test scores have been eliminated. Tournaments are created dynamically through the Super Admin Command Desk).*
@@ -121,7 +121,7 @@ JWT_EXPIRES_IN=7d
 SUPER_ADMIN_NAME="Kuldeep Gade"
 SUPER_ADMIN_MOBILE="919309381367"
 SUPER_ADMIN_EMAIL="gadekuldeep26@gmail.com"
-SUPER_ADMIN_PASSWORD="Password@123"
+SUPER_ADMIN_PASSWORD="<Your-Secure-Admin-Password>"
 
 # Frontend Vite Client
 VITE_API_URL=http://localhost:5000/api
@@ -183,7 +183,7 @@ npm run build --prefix frontend
    * `NODE_ENV`: `production`
    * `JWT_SECRET`: *(A secure random 64-character secret)*
    * `SUPER_ADMIN_EMAIL`: `gadekuldeep26@gmail.com`
-   * `SUPER_ADMIN_PASSWORD`: `Password@123`
+   * `SUPER_ADMIN_PASSWORD`: *(Your secure root admin password)*
    * `SUPER_ADMIN_NAME`: `Kuldeep Gade`
    * `SUPER_ADMIN_MOBILE`: `919309381367`
 

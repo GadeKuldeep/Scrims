@@ -4,10 +4,6 @@ import { reconnectSocket } from '../services/socket.js';
 
 const AuthContext = createContext();
 
-const DEMO_CREDENTIALS = {
-  SUPER_ADMIN: { email: 'gadekuldeep26@gmail.com', password: 'Password@123' }
-};
-
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(() => {
     const saved = localStorage.getItem('scrims_user');
@@ -25,8 +21,7 @@ export function AuthProvider({ children }) {
             setUser(res.data.user);
             localStorage.setItem('scrims_user', JSON.stringify(res.data.user));
           }
-        } catch (err) {
-          console.warn('Failed to verify existing session:', err.message);
+        } catch {
           logout();
         }
       }
@@ -71,12 +66,6 @@ export function AuthProvider({ children }) {
     reconnectSocket();
   };
 
-  const demoLogin = async (roleKey) => {
-    const creds = DEMO_CREDENTIALS[roleKey];
-    if (!creds) throw new Error(`Demo account for ${roleKey} not found`);
-    return await login(creds.email, creds.password);
-  };
-
   const updateUserProfile = (updatedUser) => {
     setUser(prev => {
       const merged = { ...prev, ...updatedUser };
@@ -94,7 +83,6 @@ export function AuthProvider({ children }) {
       login,
       register,
       logout,
-      demoLogin,
       updateUserProfile
     }}>
       {children}

@@ -2,8 +2,6 @@ import { db } from '../config/database.js';
 import { ROLES, TOURNAMENT_STATUS } from '../config/constants.js';
 import { getIO } from '../socketInstance.js';
 
-let platformRegistrationFrozen = false;
-
 export const adminController = {
   // Executive Dashboard Telemetry & Financial metrics
   getPlatformStats: async (req, res, next) => {
@@ -13,7 +11,7 @@ export const adminController = {
         success: true,
         stats: {
           ...stats,
-          isRegistrationFrozen: platformRegistrationFrozen,
+          isRegistrationFrozen: db.platformState.isRegistrationFrozen(),
           cluster: 'Asia-S1 (Mumbai Node)',
           gatewayLatencyMs: 12,
           fairPlayComplianceRate: '100%',
@@ -117,30 +115,54 @@ export const adminController = {
   // Emergency Platform Freeze (registrations lock)
   toggleEmergencyFreeze: async (req, res, next) => {
     try {
-      platformRegistrationFrozen = !platformRegistrationFrozen;
+      const nextFrozen = db.platformState.setRegistrationFrozen(!db.platformState.isRegistrationFrozen());
 
       await db.auditLogs.create({
         actor_id: req.user.id,
         actor_role: req.user.role,
-        action: platformRegistrationFrozen ? 'REGISTRATIONS_FROZEN' : 'REGISTRATIONS_UNFROZEN',
+        action: nextFrozen ? 'REGISTRATIONS_FROZEN' : 'REGISTRATIONS_UNFROZEN',
         target_type: 'PLATFORM',
         target_id: 'GLOBAL',
-        metadata: { frozen: platformRegistrationFrozen }
+        metadata: { frozen: nextFrozen }
       });
 
       const io = getIO();
       if (io) {
         io.emit('platform:alert', {
-          title: platformRegistrationFrozen ? 'Emergency Registration Freeze' : 'Platform Resumed Normal Ops',
-          frozen: platformRegistrationFrozen
+          title: nextFrozen ? 'Emergency Registration Freeze' : 'Platform Resumed Normal Ops',
+          frozen: nextFrozen
         });
       }
 
       res.json({
         success: true,
-        message: platformRegistrationFrozen ? 'Platform registrations FROZEN.' : 'Platform registrations RESUMED.',
-        isRegistrationFrozen: platformRegistrationFrozen
+        message: nextFrozen ? 'Platform registrations FROZEN.' : 'Platform registrations RESUMED.',
+        isRegistrationFrozen: nextFrozen
       });
+    } catch (err) {
+      next(err);
+    }
+  },
+
+  // Delete Tournament (Super Admin only)
+  deleteTournament: async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const deleted = await db.tournaments.delete(id);
+      if (!deleted) {
+        return res.status(404).json({ success: false, error: 'Tournament not found.' });
+      }
+
+      await db.auditLogs.create({
+        actor_id: req.user.id,
+        actor_role: req.user.role,
+        action: 'TOURNAMENT_DELETED',
+        target_type: 'TOURNAMENT',
+        target_id: id,
+        metadata: {}
+      });
+
+      res.json({ success: true, message: 'Tournament deleted successfully.' });
     } catch (err) {
       next(err);
     }

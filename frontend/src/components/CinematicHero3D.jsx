@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 export default function CinematicHero3D() {
   const mountRef = useRef(null);
@@ -62,16 +64,13 @@ export default function CinematicHero3D() {
     controls.autoRotateSpeed = 1.6;
     controlsRef.current = controls;
 
-    // 3. STUDIO 4-POINT LIGHTING RIG (Gleaming 24K Gold Visibility)
-    // High-energy ambient light so no part of the trophy is ever submerged in dark shadows
+    // 3. STUDIO 4-POINT LIGHTING RIG
     const ambientLight = new THREE.AmbientLight(0xfff7ed, 1.8);
     scene.add(ambientLight);
 
-    // Hemisphere light simulating warm arena overhead floodlights + dark slate floor bounce
     const hemiLight = new THREE.HemisphereLight(0xffeedd, 0x1e1e2d, 2.5);
     scene.add(hemiLight);
 
-    // Key Light: intense daylight spot directly illuminating the trophy face
     const keyLight = new THREE.DirectionalLight(0xffffff, 4.2);
     keyLight.position.set(4, 7, 5);
     keyLight.castShadow = true;
@@ -79,19 +78,16 @@ export default function CinematicHero3D() {
     keyLight.shadow.mapSize.height = 1024;
     scene.add(keyLight);
 
-    // Warm Gold Fill Light on the left flank
     const goldFill = new THREE.PointLight(0xf59e0b, 16, 15);
     goldFill.position.set(-4, 3.5, 3.5);
     scene.add(goldFill);
 
-    // Cyber Cyan Rim Light for dramatic esports rim separation
     const cyanRim = new THREE.DirectionalLight(0x38bdf8, 3.2);
     cyanRim.position.set(-5, 4, -4);
     cyanRim.target.position.set(0, 1.5, 0);
     scene.add(cyanRim.target);
     scene.add(cyanRim);
 
-    // Pedestal Underglow
     const pedestalGlow = new THREE.PointLight(0xf97316, 14, 8);
     pedestalGlow.position.set(0, 0.15, 0);
     scene.add(pedestalGlow);
@@ -113,12 +109,10 @@ export default function CinematicHero3D() {
     ground.receiveShadow = true;
     scene.add(ground);
 
-    // Floor Cyber Grid
     const gridHelper = new THREE.GridHelper(10, 20, 0xea580c, 0x27272a);
     gridHelper.position.y = 0;
     scene.add(gridHelper);
 
-    // Telemetry Floor Rings
     const ringGeo1 = new THREE.RingGeometry(2.6, 2.65, 64);
     const ringMat1 = new THREE.MeshBasicMaterial({ color: 0xea580c, side: THREE.DoubleSide });
     const ring1 = new THREE.Mesh(ringGeo1, ringMat1);
@@ -157,139 +151,200 @@ export default function CinematicHero3D() {
     const embers = new THREE.Points(emberGeo, emberMat);
     scene.add(embers);
 
-    // 6. PRESTIGE 3D CHAMPIONSHIP CUP (Human-Crafted 24K Polished Gold)
+    // 6. INDIA SERIES CHAMPIONS TROPHY (black glass monolith + molten gold drape)
     const trophyGroup = new THREE.Group();
     trophyGroupRef.current = trophyGroup;
 
-    // Rich 24K polished championship gold material (balanced metalness so it reflects vibrant gold without void-blackening)
-    const goldChampionshipMat = new THREE.MeshStandardMaterial({
-      color: 0xffb703,
-      metalness: 0.48,
-      roughness: 0.18,
-      emissive: 0x593200,
-      emissiveIntensity: 0.32,
+    // Local reflection map for glass/gold (not applied to the whole scene)
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    pmrem.dispose();
+
+    const BX = 0.9, BZ = 1.45, BH = 1.9, BASE = 0.02;
+    const TOP_Y = BASE + BH;
+    const smooth = (a, b, x) => {
+      const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+
+    // Materials
+    const goldChampionshipMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffc233,
+      metalness: 1.0,
+      roughness: 0.16,
+      clearcoat: 0.25,
+      clearcoatRoughness: 0.1,
+      envMap: envTex,
+      envMapIntensity: 0.9,
       side: THREE.DoubleSide
     });
-
-    // Dark Obsidian Pedestal Base
-    const plinthMat = new THREE.MeshStandardMaterial({
-      color: 0x1c1917,
-      metalness: 0.85,
-      roughness: 0.2,
-      emissive: 0x292524,
-      emissiveIntensity: 0.2
+    const blackGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x050506,
+      metalness: 0.0,
+      roughness: 0.05,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.03,
+      envMap: envTex,
+      envMapIntensity: 1.3
     });
 
-    // Plinth Step 1 (Octagonal bottom)
-    const plinth1 = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.95, 0.22, 16), plinthMat);
-    plinth1.position.y = 0.11;
-    plinth1.castShadow = true;
-    plinth1.receiveShadow = true;
-    trophyGroup.add(plinth1);
+    // Black monolith with slanted top
+    const bodyGeo = new RoundedBoxGeometry(BX, BH, BZ, 4, 0.025);
+    const bp = bodyGeo.attributes.position;
+    for (let i = 0; i < bp.count; i++) {
+      if (bp.getY(i) > BH / 2 - 0.05) {
+        bp.setY(i, bp.getY(i) + 0.14 * (bp.getZ(i) / (BZ / 2)));
+      }
+    }
+    bp.needsUpdate = true;
+    const body = new THREE.Mesh(bodyGeo, blackGlassMat);
+    body.position.y = BASE + BH / 2;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    trophyGroup.add(body);
 
-    // Plinth Step 2
-    const plinth2 = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.78, 0.18, 16), plinthMat);
-    plinth2.position.y = 0.31;
-    plinth2.castShadow = true;
-    trophyGroup.add(plinth2);
+    // Canvas decals
+    const makeTex = (w, h, draw) => {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      draw(c.getContext('2d'), w, h);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      return t;
+    };
+    const decalMat = (map) =>
+      new THREE.MeshStandardMaterial({
+        map,
+        transparent: true,
+        metalness: 0.6,
+        roughness: 0.28,
+        envMap: envTex,
+        envMapIntensity: 0.8,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2
+      });
 
-    // Golden Plaque Ring
-    const plaqueRing = new THREE.Mesh(new THREE.CylinderGeometry(0.74, 0.74, 0.08, 32), goldChampionshipMat);
-    plaqueRing.position.y = 0.31;
-    trophyGroup.add(plaqueRing);
-
-    // Stem Base Flare
-    const stemBase = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.55, 0.22, 32), goldChampionshipMat);
-    stemBase.position.y = 0.51;
-    stemBase.castShadow = true;
-    trophyGroup.add(stemBase);
-
-    // Center Slender Stem
-    const stemCenter = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 0.45, 32), goldChampionshipMat);
-    stemCenter.position.y = 0.82;
-    stemCenter.castShadow = true;
-    trophyGroup.add(stemCenter);
-
-    // Stem Decorative Ring Bead
-    const stemBead = new THREE.Mesh(new THREE.TorusGeometry(0.25, 0.04, 16, 32), goldChampionshipMat);
-    stemBead.position.y = 0.82;
-    stemBead.rotation.x = Math.PI / 2;
-    trophyGroup.add(stemBead);
-
-    // Stem Upper Transition
-    const stemTop = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.2, 0.25, 32), goldChampionshipMat);
-    stemTop.position.y = 1.15;
-    trophyGroup.add(stemTop);
-
-    // Main Chalice Cup Bowl (Double-sided flared classical trophy)
-    const cupGeo = new THREE.CylinderGeometry(0.92, 0.4, 1.35, 32, 1, false);
-    const cupMesh = new THREE.Mesh(cupGeo, goldChampionshipMat);
-    cupMesh.position.y = 1.95;
-    cupMesh.castShadow = true;
-    cupMesh.receiveShadow = true;
-    trophyGroup.add(cupMesh);
-
-    // Cup Top Flared Lip Rim
-    const rimGeo = new THREE.TorusGeometry(0.92, 0.045, 16, 64);
-    const rimMesh = new THREE.Mesh(rimGeo, goldChampionshipMat);
-    rimMesh.position.y = 2.62;
-    rimMesh.rotation.x = Math.PI / 2;
-    trophyGroup.add(rimMesh);
-
-    // Swept Championship Handles (Left & Right)
-    const handleGeo = new THREE.TorusGeometry(0.48, 0.055, 16, 32, Math.PI * 1.25);
-
-    // Left Handle
-    const leftHandle = new THREE.Mesh(handleGeo, goldChampionshipMat);
-    leftHandle.position.set(-0.95, 2.05, 0);
-    leftHandle.rotation.z = Math.PI * 0.42;
-    leftHandle.castShadow = true;
-    trophyGroup.add(leftHandle);
-
-    // Right Handle
-    const rightHandle = new THREE.Mesh(handleGeo, goldChampionshipMat);
-    rightHandle.position.set(0.95, 2.05, 0);
-    rightHandle.rotation.z = -Math.PI * 0.42;
-    rightHandle.castShadow = true;
-    trophyGroup.add(rightHandle);
-
-    // Floating Inner Victory Crystal / Glowing Ember
-    const coreGeo = new THREE.OctahedronGeometry(0.24, 0);
-    const coreMat = new THREE.MeshStandardMaterial({
-      color: 0xfbbf24,
-      emissive: 0xf59e0b,
-      emissiveIntensity: 1.2,
-      roughness: 0.1,
-      metalness: 0.2
+    // "CHAMPIONS" vertical text (reads bottom -> top) on the +Z face
+    const textTex = makeTex(256, 1024, (ctx, w, h) => {
+      ctx.translate(w / 2, h / 2);
+      ctx.rotate(-Math.PI / 2);
+      const g = ctx.createLinearGradient(-h / 2, 0, h / 2, 0);
+      g.addColorStop(0, '#9ca3af');
+      g.addColorStop(0.5, '#ffffff');
+      g.addColorStop(1, '#d1d5db');
+      ctx.fillStyle = g;
+      ctx.font = 'bold 175px Impact, "Arial Black", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('CHAMPIONS', 0, 0);
     });
-    const coreMesh = new THREE.Mesh(coreGeo, coreMat);
-    coreMesh.position.y = 2.05;
-    trophyGroup.add(coreMesh);
+    const textPlane = new THREE.Mesh(new THREE.PlaneGeometry(0.275, 1.1), decalMat(textTex));
+    textPlane.position.set(-BX / 2 + 0.2, BASE + BH * 0.3, BZ / 2 + 0.003);
+    trophyGroup.add(textPlane);
 
-    // Floating Championship Crown Halo Ring above the cup
-    const haloGeo = new THREE.TorusGeometry(0.65, 0.025, 16, 64);
-    const haloMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b, wireframe: false });
-    const haloMesh = new THREE.Mesh(haloGeo, haloMat);
-    haloMesh.position.y = 2.95;
-    haloMesh.rotation.x = Math.PI / 2;
-    trophyGroup.add(haloMesh);
+    // Shield emblem on the +X face
+    const emblemTex = makeTex(512, 512, (ctx) => {
+      ctx.beginPath();
+      ctx.moveTo(80, 60);
+      ctx.lineTo(150, 60);
+      ctx.lineTo(170, 100);
+      ctx.lineTo(342, 100);
+      ctx.lineTo(362, 60);
+      ctx.lineTo(432, 60);
+      ctx.lineTo(432, 300);
+      ctx.quadraticCurveTo(432, 400, 256, 480);
+      ctx.quadraticCurveTo(80, 400, 80, 300);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(12,12,14,0.92)';
+      ctx.fill();
+      ctx.strokeStyle = '#d1d5db';
+      ctx.lineWidth = 12;
+      ctx.stroke();
+      ctx.save();
+      ctx.translate(256, 270);
+      ctx.scale(0.86, 0.86);
+      ctx.translate(-256, -270);
+      ctx.lineWidth = 4;
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = '#f3f4f6';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = 'bold 118px Impact, "Arial Black", sans-serif';
+      ctx.fillText('INDIA', 256, 215);
+      ctx.fillText('SERIES', 256, 320);
+      ctx.font = 'bold 34px Arial, sans-serif';
+      ctx.fillText('2021', 256, 410);
+    });
+    const emblem = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.62), decalMat(emblemTex));
+    emblem.rotation.y = Math.PI / 2;
+    emblem.position.set(BX / 2 + 0.003, BASE + BH * 0.38, -0.1);
+    trophyGroup.add(emblem);
 
-    // Floating Kinetic Orbit Rings around the cup
+    // Molten gold "jersey" drape: squircle footprint, folds, uneven dripping hem
+    const NECK_Y = TOP_Y + 0.75;
+    const drapeGeo = new THREE.CylinderGeometry(1, 1, 1, 160, 60, true);
+    const dp = drapeGeo.attributes.position;
+    const ax = BX / 2 + 0.018;
+    const az = BZ / 2 + 0.018;
+    const sq = (v) => Math.sign(v) * Math.pow(Math.abs(v), 0.5);
+    for (let i = 0; i < dp.count; i++) {
+      const th = Math.atan2(dp.getZ(i), dp.getX(i));
+      const t = 0.5 - dp.getY(i); // 0 = neck, 1 = hem
+      const c = sq(Math.cos(th));
+      const s = sq(Math.sin(th));
+      const drip = Math.pow(
+        Math.max(0, Math.sin(th * 7 + 0.6) * 0.6 + Math.sin(th * 13 + 2.1) * 0.4),
+        1.6
+      );
+      const hemY = TOP_Y + 0.14 * s - 0.38 * drip;
+      const y = NECK_Y + (hemY - NECK_Y) * t;
+      const rf = 0.42 + 0.58 * smooth(0, 0.38, t); // shoulders flare out
+      const fold =
+        1 + (0.045 * Math.sin(th * 18 + 1.3) + 0.02 * Math.sin(th * 41)) * smooth(0.08, 0.5, t);
+      dp.setXYZ(i, c * ax * rf * fold, y, s * az * rf * fold);
+    }
+    drapeGeo.computeVertexNormals();
+    const drape = new THREE.Mesh(drapeGeo, goldChampionshipMat);
+    drape.castShadow = true;
+    trophyGroup.add(drape);
+
+    // Ribbed gold cap on top
+    const capPts = [
+      [0.26, 0], [0.26, 0.05], [0.2, 0.07], [0.23, 0.12], [0.23, 0.19], [0.18, 0.21],
+      [0.21, 0.27], [0.21, 0.33], [0.16, 0.36], [0.09, 0.39], [0.01, 0.4]
+    ].map(([r, y]) => new THREE.Vector2(r, y));
+    const cap = new THREE.Mesh(new THREE.LatheGeometry(capPts, 48), goldChampionshipMat);
+    cap.scale.set(0.9, 1, 1.25);
+    cap.position.y = NECK_Y - 0.04;
+    cap.castShadow = true;
+    trophyGroup.add(cap);
+
+    // Kept so the animation loop still works (hidden for realism)
+    const coreMesh = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.01, 0),
+      new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+    );
+    coreMesh.visible = false;
+    const haloMesh = new THREE.Mesh(
+      new THREE.TorusGeometry(0.65, 0.02, 16, 64),
+      new THREE.MeshBasicMaterial({ color: 0xf59e0b })
+    );
+    haloMesh.visible = false;
     const orbitRing1 = new THREE.Mesh(
-      new THREE.TorusGeometry(1.35, 0.022, 16, 64),
+      new THREE.TorusGeometry(1.35, 0.02, 16, 64),
       new THREE.MeshBasicMaterial({ color: 0xea580c })
     );
-    orbitRing1.position.y = 1.95;
-    orbitRing1.rotation.x = Math.PI / 3.5;
-    trophyGroup.add(orbitRing1);
-
+    orbitRing1.visible = false;
     const orbitRing2 = new THREE.Mesh(
       new THREE.TorusGeometry(1.52, 0.018, 16, 64),
       new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
     );
-    orbitRing2.position.y = 1.95;
-    orbitRing2.rotation.x = -Math.PI / 4;
-    trophyGroup.add(orbitRing2);
+    orbitRing2.visible = false;
+    trophyGroup.add(coreMesh, haloMesh, orbitRing1, orbitRing2);
 
     scene.add(trophyGroup);
 
@@ -440,9 +495,12 @@ export default function CinematicHero3D() {
       setIsAudioPlaying(false);
     } else {
       audioRef.current.volume = 0.4;
-      audioRef.current.play().then(() => {
-        setIsAudioPlaying(true);
-      }).catch((e) => console.log('Audio autoplay prevented:', e));
+      audioRef.current
+        .play()
+        .then(() => {
+          setIsAudioPlaying(true);
+        })
+        .catch((e) => console.log('Audio autoplay prevented:', e));
     }
   };
 
@@ -482,22 +540,20 @@ export default function CinematicHero3D() {
         <div className="flex items-center gap-1 p-1 rounded-2xl bg-surface-container-lowest/90 backdrop-blur-xl border border-outline-variant/40 shadow-2xl">
           <button
             onClick={() => setModelMode('trophy')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold uppercase flex items-center gap-1.5 transition-all ${
-              modelMode === 'trophy'
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold uppercase flex items-center gap-1.5 transition-all ${modelMode === 'trophy'
                 ? 'bg-gradient-to-r from-amber-500 to-primary text-black font-extrabold shadow-lg shadow-amber-500/25'
                 : 'text-on-surface-variant hover:text-on-surface'
-            }`}
+              }`}
           >
             <span className="material-symbols-outlined text-[15px]">emoji_events</span>
             Gold Trophy
           </button>
           <button
             onClick={() => setModelMode('car')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold uppercase flex items-center gap-1.5 transition-all ${
-              modelMode === 'car'
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold uppercase flex items-center gap-1.5 transition-all ${modelMode === 'car'
                 ? 'bg-gradient-to-r from-amber-500 to-primary text-black font-extrabold shadow-lg shadow-amber-500/25'
                 : 'text-on-surface-variant hover:text-on-surface'
-            }`}
+              }`}
           >
             <span className="material-symbols-outlined text-[15px]">speed</span>
             Apex Hypercar
@@ -511,11 +567,10 @@ export default function CinematicHero3D() {
             <button
               key={preset}
               onClick={() => setPresetView(preset)}
-              className={`px-2.5 py-0.5 rounded-lg uppercase text-[10px] font-bold transition-all ${
-                cameraView === preset
+              className={`px-2.5 py-0.5 rounded-lg uppercase text-[10px] font-bold transition-all ${cameraView === preset
                   ? 'bg-surface-container-high text-primary border border-primary/50'
                   : 'text-on-surface-variant hover:text-on-surface'
-              }`}
+                }`}
             >
               {preset}
             </button>
@@ -528,11 +583,10 @@ export default function CinematicHero3D() {
         <button
           onClick={() => setAutoRotate(!autoRotate)}
           title="Toggle Auto-Rotation"
-          className={`p-2.5 rounded-2xl backdrop-blur-xl border shadow-xl transition-all flex items-center justify-center ${
-            autoRotate
+          className={`p-2.5 rounded-2xl backdrop-blur-xl border shadow-xl transition-all flex items-center justify-center ${autoRotate
               ? 'bg-primary/20 border-primary text-primary'
               : 'bg-surface-container-lowest/90 border-outline-variant/40 text-on-surface-variant'
-          }`}
+            }`}
         >
           <span className="material-symbols-outlined text-[18px]">
             {autoRotate ? 'sync' : 'sync_disabled'}
@@ -542,11 +596,10 @@ export default function CinematicHero3D() {
         <button
           onClick={toggleAudio}
           title={isAudioPlaying ? 'Mute SFX' : 'Play Arena SFX'}
-          className={`px-3 py-2 rounded-2xl backdrop-blur-xl border shadow-xl transition-all flex items-center gap-1.5 text-xs font-bold ${
-            isAudioPlaying
+          className={`px-3 py-2 rounded-2xl backdrop-blur-xl border shadow-xl transition-all flex items-center gap-1.5 text-xs font-bold ${isAudioPlaying
               ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400 animate-pulse'
               : 'bg-surface-container-lowest/90 border-outline-variant/40 text-on-surface-variant hover:text-on-surface'
-          }`}
+            }`}
         >
           <span className="material-symbols-outlined text-[16px]">
             {isAudioPlaying ? 'volume_up' : 'volume_off'}

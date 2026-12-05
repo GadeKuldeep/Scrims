@@ -107,12 +107,6 @@ export default function AuthPortalPage() {
     }
   };
 
-  const fillSuperAdmin = () => {
-    setEmail('gadekuldeep26@gmail.com');
-    setPassword('Password@123');
-    setError('');
-  };
-
   return (
     <div className="relative min-h-[calc(100vh-80px)] pt-20 pb-12 flex items-center justify-center px-4 bg-background">
       {/* Background Ambient Glows */}
@@ -265,19 +259,6 @@ export default function AuthPortalPage() {
                   </>
                 )}
               </button>
-
-              {/* Quick Super Admin Fill Helper */}
-              <div className="pt-3 border-t border-outline-variant/30 text-center">
-                <button
-                  type="button"
-                  onClick={fillSuperAdmin}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-container-high hover:bg-surface-bright text-xs text-on-surface-variant hover:text-primary transition-all border border-outline-variant/40"
-                >
-                  <span className="material-symbols-outlined text-[15px] text-primary">shield_person</span>
-                  <span>Super Admin Quick Fill</span>
-                  <span className="text-[10px] text-primary font-mono ml-1">(Kuldeep Gade)</span>
-                </button>
-              </div>
             </form>
           )}
 

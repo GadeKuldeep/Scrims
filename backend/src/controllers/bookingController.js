@@ -1,4 +1,5 @@
 import { db } from '../config/database.js';
+import { ENV } from '../config/env.js';
 import { BOOKING_STATUS, SLOT_STATUS, TOURNAMENT_STATUS } from '../config/constants.js';
 import { generateBookingReference, generateWhatsAppMessage } from '../utils/bookingRef.js';
 import { getIO } from '../socketInstance.js';
@@ -7,15 +8,27 @@ export const bookingController = {
   // Request / Reserve a slot with a 10-minute hold
   createBookingHold: async (req, res, next) => {
     try {
-      const { tournament_id, slot_number, team_name } = req.body;
+      if (db.platformState.isRegistrationFrozen()) {
+        return res.status(403).json({
+          success: false,
+          error: 'Slot bookings are temporarily paused by platform administration.'
+        });
+      }
 
-      if (!tournament_id || !slot_number) {
-        return res.status(400).json({ success: false, error: 'Tournament ID and Slot Number are required.' });
+      const { tournament_id, slot_number, team_name } = req.body;
+      const parsedSlot = Number(slot_number);
+
+      if (!tournament_id || !Number.isInteger(parsedSlot) || parsedSlot < 1) {
+        return res.status(400).json({ success: false, error: 'Valid Tournament ID and Slot Number are required.' });
       }
 
       const tournament = await db.tournaments.findById(tournament_id);
       if (!tournament) {
         return res.status(404).json({ success: false, error: 'Tournament not found.' });
+      }
+
+      if (parsedSlot > tournament.max_participants) {
+        return res.status(400).json({ success: false, error: `Slot number must be between 1 and ${tournament.max_participants}.` });
       }
 
       if (tournament.status !== TOURNAMENT_STATUS.REGISTRATION_OPEN) {
@@ -58,11 +71,12 @@ export const bookingController = {
       const game = await db.games.findById(tournament.game_id);
       const bookingRef = generateBookingReference(game?.slug || 'BGMI');
 
-      // Fetch assigned Match Master for WhatsApp click-to-chat
-      const mm = tournament.assigned_match_master_id 
+      // Fetch assigned Match Master (or Super Admin fallback) for WhatsApp click-to-chat
+      const mm = tournament.assigned_match_master_id
         ? await db.profiles.findById(tournament.assigned_match_master_id)
         : null;
-      const mmPhone = mm?.mobile_number?.replace(/[^0-9]/g, '') || '919876543210';
+      const rawPhone = mm?.mobile_number || ENV.SUPER_ADMIN_MOBILE || '';
+      const mmPhone = rawPhone.replace(/[^0-9]/g, '');
 
       const prefilledWaText = generateWhatsAppMessage({
         playerName: req.user.full_name || req.user.username,
@@ -78,7 +92,9 @@ export const bookingController = {
         bookingReference: bookingRef
       });
 
-      const whatsappUrl = `https://wa.me/${mmPhone}?text=${encodeURIComponent(prefilledWaText)}`;
+      const whatsappUrl = mmPhone
+        ? `https://wa.me/${mmPhone}?text=${encodeURIComponent(prefilledWaText)}`
+        : null;
 
       // Create Booking Record
       const booking = await db.bookings.create({
@@ -145,7 +161,7 @@ export const bookingController = {
       }
 
       if (booking.user_id !== req.user.id && req.user.role !== 'SUPER_ADMIN' && req.user.role !== 'MATCH_MASTER') {
-        return res.status(403).json({ success: false, error: 'Unauthorized to cancel this booking.' });
+        return res.status(403).json({ success: false, error: 'Access denied.' });
       }
 
       if (booking.status === BOOKING_STATUS.CONFIRMED) {
@@ -177,8 +193,14 @@ export const bookingController = {
       const enriched = await Promise.all(bookings.map(async (b) => {
         const tournament = await db.tournaments.findById(b.tournament_id);
         const payment = await db.paymentRecords.findByBookingId(b.id);
+        const mm = tournament?.assigned_match_master_id
+          ? await db.profiles.findById(tournament.assigned_match_master_id)
+          : null;
+        const coordinatorPhone = (mm?.mobile_number || ENV.SUPER_ADMIN_MOBILE || '').replace(/[^0-9]/g, '');
+
         return {
           ...b,
+          coordinator_phone: coordinatorPhone || null,
           tournament: tournament ? {
             id: tournament.id,
             title: tournament.title,

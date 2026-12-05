@@ -22,7 +22,7 @@ export const chatController = {
       if (!isStaffOrAdmin && !participant) {
         return res.status(403).json({
           success: false,
-          error: 'Forbidden: You must be a confirmed participant or assigned staff to access this tournament chat.'
+          error: 'Access denied.'
         });
       }
 
@@ -57,7 +57,7 @@ export const chatController = {
       if (!isStaffOrAdmin && !participant) {
         return res.status(403).json({
           success: false,
-          error: 'Forbidden: Only authorized tournament members can post messages.'
+          error: 'Access denied.'
         });
       }
 

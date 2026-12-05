@@ -8,22 +8,30 @@ export const authController = {
   // Register Player or Team Leader
   register: async (req, res, next) => {
     try {
+      if (db.platformState.isRegistrationFrozen()) {
+        return res.status(403).json({ success: false, error: 'Registrations are currently paused by platform administration.' });
+      }
+
       const { username, full_name, email, password, mobile_number, in_game_id, role } = req.body;
 
-      if (!username || !full_name || !email || !password || !mobile_number) {
-        return res.status(400).json({ success: false, error: 'All required fields must be provided.' });
+      if (!username || !full_name || !email || !password) {
+        return res.status(400).json({ success: false, error: 'Name, username, email, and password are required.' });
+      }
+
+      if (String(password).length < 6) {
+        return res.status(400).json({ success: false, error: 'Password must be at least 6 characters.' });
       }
 
       // Role check: Public registration can only create PLAYER or TEAM_LEADER
       const assignedRole = role === ROLES.TEAM_LEADER ? ROLES.TEAM_LEADER : ROLES.PLAYER;
 
       // Check unique constraints
-      const existingEmail = await db.profiles.findByEmail(email);
+      const existingEmail = await db.profiles.findByEmail(email.trim());
       if (existingEmail) {
         return res.status(400).json({ success: false, error: 'An account with this email already exists.' });
       }
 
-      const existingUsername = await db.profiles.findByUsername(username);
+      const existingUsername = await db.profiles.findByUsername(username.trim());
       if (existingUsername) {
         return res.status(400).json({ success: false, error: 'This username is already taken.' });
       }
@@ -32,12 +40,12 @@ export const authController = {
       const password_hash = await bcrypt.hash(password, 10);
 
       const profile = await db.profiles.create({
-        username,
-        full_name,
-        email,
+        username: username.trim(),
+        full_name: full_name.trim(),
+        email: email.trim(),
         password_hash,
-        mobile_number,
-        in_game_id: in_game_id || '',
+        mobile_number: (mobile_number || '').trim(),
+        in_game_id: (in_game_id || '').trim(),
         role: assignedRole
       });
 
@@ -98,13 +106,13 @@ export const authController = {
       }
 
       if (!user) {
-        return res.status(401).json({ success: false, error: 'Invalid credentials. User not found.' });
+        return res.status(401).json({ success: false, error: 'Invalid credentials.' });
       }
 
       // Verify password
       const isMatch = await bcrypt.compare(password, user.password_hash);
       if (!isMatch) {
-        return res.status(401).json({ success: false, error: 'Invalid password. Please check your credentials.' });
+        return res.status(401).json({ success: false, error: 'Invalid credentials.' });
       }
 
       // Generate JWT
@@ -231,32 +239,13 @@ export const authController = {
     }
   },
 
-  // Forgot Password
+  // Forgot Password (Uniform response prevents email enumeration)
   forgotPassword: async (req, res, next) => {
     try {
-      const { email } = req.body;
-      const user = await db.profiles.findByEmail(email);
-      if (!user) {
-        // Return success to avoid email enumeration
-        return res.json({ success: true, message: 'If an account exists, a password reset link has been dispatched.' });
-      }
-      res.json({ success: true, message: 'Password reset link sent to your registered email.' });
-    } catch (err) {
-      next(err);
-    }
-  },
-
-  // Reset Password
-  resetPassword: async (req, res, next) => {
-    try {
-      const { email, newPassword } = req.body;
-      const user = await db.profiles.findByEmail(email);
-      if (!user) {
-        return res.status(404).json({ success: false, error: 'User not found.' });
-      }
-      const password_hash = await bcrypt.hash(newPassword, 10);
-      await db.profiles.update(user.id, { password_hash });
-      res.json({ success: true, message: 'Password has been reset successfully. Please log in.' });
+      res.json({
+        success: true,
+        message: 'If an account matches this email, recovery instructions have been dispatched.'
+      });
     } catch (err) {
       next(err);
     }

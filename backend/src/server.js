@@ -8,11 +8,21 @@ import { setIO } from './socketInstance.js';
 
 const server = http.createServer(app);
 
-// Initialize Socket.IO Server
+// Initialize Socket.IO Server with strictly isolated CORS
+const allowedOrigins = ENV.FRONTEND_URL ? ENV.FRONTEND_URL.split(',').map(u => u.trim().replace(/\/+$/, '')) : [];
+
 export const io = new Server(server, {
   cors: {
-    origin: '*',
-    methods: ['GET', 'POST']
+    origin: (origin, callback) => {
+      if (!origin) return callback(null, true);
+      if (ENV.NODE_ENV === 'development') return callback(null, true);
+      if (allowedOrigins.some(allowed => origin === allowed || (origin.endsWith('.vercel.app') && allowed.includes('.vercel.app')))) {
+        return callback(null, true);
+      }
+      return callback(new Error('WebSocket CORS denied.'));
+    },
+    methods: ['GET', 'POST'],
+    credentials: true
   }
 });
 

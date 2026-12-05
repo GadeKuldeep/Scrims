@@ -117,7 +117,7 @@ export const scoreController = {
       if (req.user.role !== ROLES.SUPER_ADMIN && tournament.assigned_score_master_id !== req.user.id) {
         return res.status(403).json({
           success: false,
-          error: 'Forbidden: You are not the assigned Score Master for this tournament.'
+          error: 'Access denied.'
         });
       }
 

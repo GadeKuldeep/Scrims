@@ -34,16 +34,12 @@ export function initializeSockets(io) {
   });
 
   io.on('connection', (socket) => {
-    const userDisplay = socket.user ? `${socket.user.username} [${socket.user.role}]` : 'Guest / Spectator';
-    console.log(`[Socket.IO] Connected: ${socket.id} (${userDisplay})`);
-
     // Join tournament room
     socket.on('room:join', async ({ tournamentId }) => {
       if (!tournamentId) return;
 
       const roomKey = `tournament:${tournamentId}`;
       socket.join(roomKey);
-      console.log(`[Socket.IO] ${socket.id} joined ${roomKey}`);
 
       // Broadcast user presence in room
       if (socket.user) {
@@ -59,7 +55,6 @@ export function initializeSockets(io) {
       if (!tournamentId) return;
       const roomKey = `tournament:${tournamentId}`;
       socket.leave(roomKey);
-      console.log(`[Socket.IO] ${socket.id} left ${roomKey}`);
     });
 
     // Send chat message through socket
@@ -105,8 +100,6 @@ export function initializeSockets(io) {
       }
     });
 
-    socket.on('disconnect', () => {
-      console.log(`[Socket.IO] Disconnected: ${socket.id}`);
-    });
+    socket.on('disconnect', () => {});
   });
 }

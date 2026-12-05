@@ -21,15 +21,48 @@ const app = express();
 
 // Security Headers
 app.use(helmet({
-  crossOriginResourcePolicy: false,
-  contentSecurityPolicy: false // Allow inline scripts/styles for development
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+  contentSecurityPolicy: false
 }));
 
-// CORS Configuration
+// Dynamic CORS configuration (strictly isolates frontend origins)
+const getCorsOrigins = () => {
+  const origins = [];
+  if (ENV.FRONTEND_URL) {
+    ENV.FRONTEND_URL.split(',').forEach(u => {
+      const trimmed = u.trim().replace(/\/+$/, '');
+      if (trimmed) origins.push(trimmed);
+    });
+  }
+  if (ENV.NODE_ENV !== 'production') {
+    origins.push('http://localhost:5173', 'http://localhost:3000', 'http://127.0.0.1:5173');
+  }
+  return origins;
+};
+
+const allowedOrigins = getCorsOrigins();
+
 app.use(cors({
-  origin: '*', // Allow all origins for dev/preview; production can restrict via ENV.FRONTEND_URL
+  origin: (origin, callback) => {
+    // Allow non-browser requests (health probes, curl, server-to-server)
+    if (!origin) return callback(null, true);
+
+    if (ENV.NODE_ENV === 'development') {
+      if (origin.startsWith('http://localhost') || origin.startsWith('http://127.0.0.1')) {
+        return callback(null, true);
+      }
+    }
+
+    const isExplicitlyAllowed = allowedOrigins.some(allowed => origin === allowed || (origin.endsWith('.vercel.app') && allowed.includes('.vercel.app')));
+    if (isExplicitlyAllowed || (allowedOrigins.length === 0 && ENV.NODE_ENV !== 'production')) {
+      return callback(null, true);
+    }
+
+    return callback(new Error('CORS access denied.'));
+  },
+  credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization']
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
 }));
 
 // Body Parsers

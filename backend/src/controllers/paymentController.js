@@ -21,7 +21,7 @@ export const paymentController = {
       }
 
       if (booking.user_id !== req.user.id) {
-        return res.status(403).json({ success: false, error: 'Unauthorized to submit payment for this booking.' });
+        return res.status(403).json({ success: false, error: 'Access denied.' });
       }
 
       if (booking.status === BOOKING_STATUS.CONFIRMED) {
@@ -80,11 +80,28 @@ export const paymentController = {
       const { tournamentId, status } = req.query;
       let payments = await db.paymentRecords.getAll();
 
+      // Match Master only sees payments for tournaments assigned to them
+      let allowedTournamentIds = null;
+      if (req.user.role === 'MATCH_MASTER') {
+        const assignedTournaments = await db.tournaments.getAll({ assigned_match_master_id: req.user.id });
+        allowedTournamentIds = new Set(assignedTournaments.map(t => t.id));
+      }
+
       // Filter by tournament if specified
       if (tournamentId) {
+        if (allowedTournamentIds && !allowedTournamentIds.has(tournamentId)) {
+          return res.status(403).json({ success: false, error: 'Access denied.' });
+        }
         const tournamentBookings = await db.bookings.findByTournamentId(tournamentId);
         const bookingIds = new Set(tournamentBookings.map(b => b.id));
         payments = payments.filter(p => bookingIds.has(p.booking_id));
+      } else if (allowedTournamentIds) {
+        const allAllowedBookingIds = new Set();
+        for (const tid of allowedTournamentIds) {
+          const bks = await db.bookings.findByTournamentId(tid);
+          bks.forEach(b => allAllowedBookingIds.add(b.id));
+        }
+        payments = payments.filter(p => allAllowedBookingIds.has(p.booking_id));
       }
 
       // Filter by status if specified
@@ -150,7 +167,7 @@ export const paymentController = {
       if (req.user.role !== 'SUPER_ADMIN' && tournament.assigned_match_master_id !== req.user.id) {
         return res.status(403).json({
           success: false,
-          error: 'Forbidden: You are not authorized to verify payments for this tournament.'
+          error: 'Access denied.'
         });
       }
 
@@ -171,7 +188,7 @@ export const paymentController = {
       });
 
       // 3. Confirm Slot
-      await db.slots.confirmSlot(booking.tournament_id, booking.slot_number, booking.id);
+      await db.slots.confirmSlot(booking.tournament_id, booking.slot_number, booking.id, booking.team_name);
 
       // 4. Add to Tournament Participants
       await db.tournamentParticipants.add({
@@ -263,7 +280,7 @@ export const paymentController = {
       if (req.user.role !== 'SUPER_ADMIN' && tournament.assigned_match_master_id !== req.user.id) {
         return res.status(403).json({
           success: false,
-          error: 'Forbidden: You are not authorized to manage payments for this tournament.'
+          error: 'Access denied.'
         });
       }
 
